@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#000000" />
+  <title>VoiceNote AI | DataflowIA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    body {
+      background-color: #000000;
+      color: #f3f4f6;
+      font-family: 'Roboto', sans-serif;
+    }
+    .cyber-card {
+      position: relative;
+      background: #0a0a0f;
+      border: 1px solid #1f2937;
+      border-radius: 0.75rem;
+      transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+    .cyber-card:hover {
+      border-color: #00f0ff;
+      box-shadow: 0 0 15px rgba(0, 240, 255, 0.15);
+    }
+    .btn-cyan {
+      background: linear-gradient(135deg, #00f0ff 0%, #0099ff 100%);
+      color: #000000;
+      font-weight: 700;
+    }
+    .btn-magenta {
+      background: linear-gradient(135deg, #ff007f 0%, #b30059 100%);
+      color: #ffffff;
+      font-weight: 700;
+    }
+    .prose h1, .prose h2, .prose h3 { color: #00f0ff; font-weight: 700; margin-top: 1rem; margin-bottom: 0.5rem; }
+    .prose ul { list-style-type: disc; padding-left: 1.5rem; margin-bottom: 0.75rem; }
+    .prose p { margin-bottom: 0.75rem; line-height: 1.6; }
+    .prose strong { color: #ff007f; }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 0, 127, 0.7); }
+      70% { transform: scale(1); box-shadow: 0 0 0 12px rgba(255, 0, 127, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(255, 0, 127, 0); }
+    }
+    .recording-pulse { animation: pulse-ring 1.5s infinite; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between p-4 md:p-8">
+
+  <main class="max-w-4xl w-full mx-auto space-y-6">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-800 pb-4">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight text-white">
+          VoiceNote <span style="color:#00f0ff;">AI</span>
+        </h1>
+        <p class="text-xs text-gray-400">Grabación, transcripción y actas ejecutivas con Gemini</p>
+      </div>
+      <button onclick="toggleConfig()" class="text-xs px-3 py-2 rounded-lg border border-gray-700 hover:border-[#00f0ff] text-gray-300 flex items-center gap-2 self-start">
+        <span>⚙️ Configurar API Key</span>
+        <span id="keyStatus" class="w-2 h-2 rounded-full bg-red-500"></span>
+      </button>
+    </header>
+
+    <!-- Panel API Key -->
+    <section id="configPanel" class="cyber-card p-5 hidden space-y-3">
+      <div class="flex justify-between items-center">
+        <h2 class="text-sm font-bold text-[#00f0ff]">Credencial de Google AI Studio (Gemini)</h2>
+        <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-xs text-[#ff007f] underline">Obtener API Key gratis →</a>
+      </div>
+      <p class="text-xs text-gray-400">Tu clave se guarda exclusivamente en el almacenamiento local de tu navegador (<code>localStorage</code>). Nunca se envía a servidores de terceros.</p>
+      <div class="flex flex-col sm:flex-row gap-2">
+        <input type="password" id="apiKeyInput" placeholder="AIzaSy..." class="flex-1 bg-black border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-[#00f0ff]" />
+        <button onclick="saveApiKey()" class="btn-cyan px-4 py-2 rounded-lg text-sm">Guardar clave</button>
+      </div>
+    </section>
+
+    <!-- Panel de Grabación y Carga -->
+    <section class="cyber-card p-6 space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+        <!-- Control Micrófono -->
+        <div class="flex flex-col items-center justify-center p-4 bg-black/60 rounded-xl border border-gray-800 space-y-4">
+          <div id="timerDisplay" class="text-3xl font-mono font-bold text-[#00f0ff]">00:00</div>
+          <canvas id="visualizer" width="240" height="40" class="rounded bg-black border border-gray-900"></canvas>
+          <div class="flex gap-3">
+            <button id="btnRecord" onclick="startRecording()" class="btn-cyan px-5 py-2.5 rounded-full text-sm flex items-center gap-2 transition hover:opacity-90">
+              <span>🎙️ Grabar</span>
+            </button>
+            <button id="btnStop" onclick="stopRecording()" disabled class="btn-magenta px-5 py-2.5 rounded-full text-sm hidden items-center gap-2 recording-pulse">
+              <span>⏹️ Detener y Procesar</span>
+            </button>
+          </div>
+          <p class="text-[11px] text-gray-500 text-center">Ideal para reuniones presenciales o llamadas en altavoz</p>
+        </div>
+
+        <!-- Subir Archivo -->
+        <div class="flex flex-col items-center justify-center p-4 bg-black/60 rounded-xl border border-dashed border-gray-700 hover:border-[#ff007f] transition space-y-3 h-full">
+          <span class="text-3xl">📂</span>
+          <p class="text-sm font-medium text-gray-200 text-center">Importar grabación existente</p>
+          <p class="text-xs text-gray-400 text-center">Soporta MP3, M4A, WAV, OGG y WEBM (máx. ~20 MB directo)</p>
+          <label class="cursor-pointer px-4 py-2 rounded-lg border border-[#ff007f] text-[#ff007f] hover:bg-[#ff007f] hover:text-white text-xs font-bold transition">
+            Seleccionar archivo de audio
+            <input type="file" id="audioFileInput" accept="audio/*" class="hidden" onchange="handleFileUpload(event)" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Prompt Personalizable -->
+      <div class="space-y-2">
+        <label class="text-xs font-medium text-gray-400">Instrucción de análisis para la IA:</label>
+        <select id="promptPreset" class="w-full bg-black border border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-200 focus:outline-none focus:border-[#00f0ff]">
+          <option value="acta">📋 Acta Ejecutiva: Resumen, puntos clave, acuerdos y tareas + Transcripción</option>
+          <option value="literal">📝 Transcripción Literal Limpia: Separación de interlocutores y corrección de muletillas</option>
+          <option value="apuntes">🎓 Apuntes de Clase / Charla: Conceptos principales, definiciones y síntesis estructurada</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Estado de Procesamiento -->
+    <div id="loadingBox" class="cyber-card p-6 hidden text-center space-y-3">
+      <div class="inline-block w-8 h-8 border-4 border-[#00f0ff] border-t-transparent rounded-full animate-spin"></div>
+      <p class="text-sm text-[#00f0ff] font-medium">Procesando audio con Gemini 2.5 Flash...</p>
+      <p class="text-xs text-gray-400">Transcribiendo voces y estructurando el resumen.</p>
+    </div>
+
+    <!-- Resultado Actual -->
+    <section id="resultSection" class="cyber-card p-6 hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-800 pb-3">
+        <h2 class="text-base font-bold text-[#00f0ff]">Resultado del Análisis</h2>
+        <div class="flex gap-2">
+          <button onclick="copyMarkdown()" class="text-xs px-3 py-1.5 rounded bg-gray-800 hover:bg-gray-700 text-white">📋 Copiar</button>
+          <button onclick="downloadMarkdown()" class="text-xs px-3 py-1.5 rounded bg-[#00f0ff]/20 border border-[#00f0ff] text-[#00f0ff] hover:bg-[#00f0ff] hover:text-black font-bold">⬇️ Descargar .MD</button>
+        </div>
+      </div>
+      <audio id="audioPlayer" controls class="w-full h-10 rounded"></audio>
+      <div id="markdownOutput" class="prose max-w-none text-sm text-gray-200 pt-2"></div>
+    </section>
+
+    <!-- Historial Local -->
+    <section class="cyber-card p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold text-gray-300">Historial Local (Guardado en este dispositivo)</h2>
+        <button onclick="clearHistory()" class="text-xs text-gray-500 hover:text-red-400">Limpiar historial</button>
+      </div>
+      <div id="historyList" class="space-y-2 text-xs text-gray-400">
+        <p>Aún no hay grabaciones procesadas.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="max-w-4xl w-full mx-auto text-center text-xs text-gray-600 pt-8 pb-2">
+    Desarrollado con arquitectura web local · DataflowIA
+  </footer>
+
+  <script>
+    // --- PWA Manifest Dinámico (Permite instalar desde Chrome/Brave) ---
+    const manifest = {
+      name: "VoiceNote AI",
+      short_name: "VoiceNote",
+      start_url: ".",
+      display: "standalone",
+      background_color: "#000000",
+      theme_color: "#00f0ff",
+      icons: [{
+        src: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23000'/><text y='.9em' font-size='70' x='15'>🎙️</text></svg>",
+        sizes: "192x192",
+        type: "image/svg+xml"
+      }]
+    };
+    const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+    const linkEl = document.createElement('link');
+    linkEl.rel = 'manifest';
+    linkEl.href = URL.createObjectURL(manifestBlob);
+    document.head.appendChild(linkEl);
+
+    // --- Variables Globales ---
+    let mediaRecorder;
+    let audioChunks = [];
+    let timerInterval;
+    let seconds = 0;
+    let audioContext, analyser, dataArray, animationId;
+    let currentMarkdown = "";
+
+    // --- Inicialización ---
+    window.onload = () => {
+      updateKeyStatus();
+      renderHistory();
+    };
+
+    function toggleConfig() {
+      document.getElementById('configPanel').classList.toggle('hidden');
+    }
+
+    function saveApiKey() {
+      const key = document.getElementById('apiKeyInput').value.trim();
+      if (!key) return alert("Por favor ingresa una API Key válida.");
+      localStorage.setItem('gemini_api_key', key);
+      document.getElementById('apiKeyInput').value = "";
+      updateKeyStatus();
+      toggleConfig();
+    }
+
+    function updateKeyStatus() {
+      const key = localStorage.getItem('gemini_api_key');
+      const dot = document.getElementById('keyStatus');
+      if (key) {
+        dot.classList.remove('bg-red-500');
+        dot.classList.add('bg-[#00f0ff]');
+      } else {
+        dot.classList.add('bg-red-500');
+        dot.classList.remove('bg-[#00f0ff]');
+      }
+    }
+
+    // --- Grabación de Audio ---
+    async function startRecording() {
+      if (!localStorage.getItem('gemini_api_key')) {
+        alert("Primero configura tu API Key de Gemini.");
+        toggleConfig();
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+        audioChunks = [];
+
+        mediaRecorder.ondataavailable = e => {
+          if (e.data.size > 0) audioChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = async () => {
+          const mimeType = mediaRecorder.mimeType || 'audio/webm';
+          const audioBlob = new Blob(audioChunks, { type: mimeType });
+          stream.getTracks().forEach(track => track.stop());
+          await processAudioBlob(audioBlob, mimeType);
+        };
+
+        mediaRecorder.start();
+        startTimer();
+        startVisualizer(stream);
+
+        document.getElementById('btnRecord').classList.add('hidden');
+        const btnStop = document.getElementById('btnStop');
+        btnStop.classList.remove('hidden');
+        btnStop.classList.add('flex');
+        btnStop.disabled = false;
+      } catch (err) {
+        alert("No se pudo acceder al micrófono. Verifica los permisos del navegador y que estés usando HTTPS.");
+      }
+    }
+
+    function stopRecording() {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+        stopTimer();
+        cancelAnimationFrame(animationId);
+        document.getElementById('btnRecord').classList.remove('hidden');
+        const btnStop = document.getElementById('btnStop');
+        btnStop.classList.add('hidden');
+        btnStop.classList.remove('flex');
+      }
+    }
+
+    function startTimer() {
+      seconds = 0;
+      document.getElementById('timerDisplay').textContent = "00:00";
+      timerInterval = setInterval(() => {
+        seconds++;
+        const mins = String(Math.floor(seconds / 60)).padStart(2, '0');
+        const secs = String(seconds % 60).padStart(2, '0');
+        document.getElementById('timerDisplay').textContent = `${mins}:${secs}`;
+      }, 1000);
+    }
+
+    function stopTimer() {
+      clearInterval(timerInterval);
+    }
+
+    function startVisualizer(stream) {
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioContext.createMediaStreamSource(stream);
+      analyser = audioContext.createAnalyser();
+      analyser.fftSize = 64;
+      source.connect(analyser);
+      dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+      const canvas = document.getElementById('visualizer');
+      const ctx = canvas.getContext('2d');
+
+      function draw() {
+        animationId = requestAnimationFrame(draw);
+        analyser.getByteFrequencyData(dataArray);
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const barWidth = (canvas.width / dataArray.length) * 1.5;
+        let x = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+          const barHeight = (dataArray[i] / 255) * canvas.height;
+          ctx.fillStyle = i % 2 === 0 ? '#00f0ff' : '#ff007f';
+          ctx.fillRect(x, canvas.height - barHeight, barWidth - 2, barHeight);
+          x += barWidth;
+        }
+      }
+      draw();
+    }
+
+    // --- Carga de Archivo Externo ---
+    async function handleFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (!localStorage.getItem('gemini_api_key')) {
+        alert("Primero configura tu API Key de Gemini.");
+        toggleConfig();
+        return;
+      }
+      await processAudioBlob(file, file.type || 'audio/mp3');
+      event.target.value = "";
+    }
+
+    // --- Procesamiento con Gemini API ---
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    function getPromptText() {
+      const preset = document.getElementById('promptPreset').value;
+      if (preset === 'literal') {
+        return "Transcribe este audio en español de forma fiel y limpia. Identifica a los distintos interlocutores (ej. Hablante 1, Hablante 2) si hay más de una persona, corrige muletillas innecesarias y usa párrafos bien puntuados.";
+      }
+      if (preset === 'apuntes') {
+        return "Analiza este audio en español y genera apuntes estructurados en Markdown: 1) Título descriptivo, 2) Resumen general en 3 líneas, 3) Conceptos clave y definiciones detalladas, 4) Conclusiones principales.";
+      }
+      return "Actúa como un asistente ejecutivo experto. Analiza este audio en español y entrega en formato Markdown: 1) **Resumen Ejecutivo** (máximo 5 viñetas), 2) **Acuerdos y Tareas (Action Items)** identificando responsables si se mencionan, y 3) **Transcripción Ordenada** separando intervenciones.";
+    }
+
+    async function processAudioBlob(blob, mimeType) {
+      const apiKey = localStorage.getItem('gemini_api_key');
+      const loadingBox = document.getElementById('loadingBox');
+      const resultSection = document.getElementById('resultSection');
+
+      loadingBox.classList.remove('hidden');
+      resultSection.classList.add('hidden');
+
+      // Reproductor local
+      const audioUrl = URL.createObjectURL(blob);
+      document.getElementById('audioPlayer').src = audioUrl;
+
+      try {
+        const base64Audio = await blobToBase64(blob);
+        const prompt = getPromptText();
+
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: prompt },
+                { inline_data: { mime_type: mimeType.split(';')[0], data: base64Audio } }
+              ]
+            }]
+          })
+        });
+
+        const data = await response.json();
+        if (data.error) throw new Error(data.error.message);
+
+        currentMarkdown = data.candidates[0].content.parts[0].text;
+        document.getElementById('markdownOutput').innerHTML = marked.parse(currentMarkdown);
+
+        saveToHistory(currentMarkdown);
+        resultSection.classList.remove('hidden');
+      } catch (error) {
+        alert("Error al procesar el audio: " + error.message);
+      } finally {
+        loadingBox.classList.add('hidden');
+      }
+    }
+
+    // --- Historial y Exportación ---
+    function saveToHistory(markdown) {
+      const history = JSON.parse(localStorage.getItem('voicenote_history') || '[]');
+      const titleMatch = markdown.match(/^#+\s*(.+)$/m);
+      const title = titleMatch ? titleMatch[1].replace(/\*/g, '') : `Nota del ${new Date().toLocaleDateString('es-CL')}`;
+      history.unshift({
+        id: Date.now(),
+        date: new Date().toLocaleString('es-CL'),
+        title: title.slice(0, 60),
+        content: markdown
+      });
+      localStorage.setItem('voicenote_history', JSON.stringify(history.slice(0, 15)));
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const history = JSON.parse(localStorage.getItem('voicenote_history') || '[]');
+      const container = document.getElementById('historyList');
+      if (history.length === 0) {
+        container.innerHTML = "<p>Aún no hay grabaciones procesadas.</p>";
+        return;
+      }
+      container.innerHTML = history.map(item => `
+        <div onclick="loadHistoryItem(${item.id})" class="p-3 rounded-lg bg-black border border-gray-800 hover:border-[#00f0ff] cursor-pointer flex justify-between items-center transition">
+          <span class="font-medium text-gray-200">${item.title}</span>
+          <span class="text-[11px] text-gray-500">${item.date}</span>
+        </div>
+      `).join('');
+    }
+
+    function loadHistoryItem(id) {
+      const history = JSON.parse(localStorage.getItem('voicenote_history') || '[]');
+      const item = history.find(x => x.id === id);
+      if (!item) return;
+      currentMarkdown = item.content;
+      document.getElementById('markdownOutput').innerHTML = marked.parse(currentMarkdown);
+      document.getElementById('resultSection').classList.remove('hidden');
+      window.scrollTo({ top: document.getElementById('resultSection').offsetTop - 20, behavior: 'smooth' });
+    }
+
+    function clearHistory() {
+      if (confirm("¿Eliminar todo el historial guardado en este dispositivo?")) {
+        localStorage.removeItem('voicenote_history');
+        renderHistory();
+      }
+    }
+
+    function copyMarkdown() {
+      navigator.clipboard.writeText(currentMarkdown);
+      alert("Texto copiado al portapapeles.");
+    }
+
+    function downloadMarkdown() {
+      const blob = new Blob([currentMarkdown], { type: 'text/markdown;charset=utf-8;' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `Acta_VoiceNote_${new Date().toISOString().slice(0,10)}.md`;
+      link.click();
+    }
+  </script>
+</body>
+</html>
