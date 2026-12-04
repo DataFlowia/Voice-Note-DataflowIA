@@ -262,8 +262,10 @@
     };
 
     function loadSheetsConfig() {
-      const savedUrl = localStorage.getItem('voicenote_sheets_url') || '';
-      document.getElementById('sheetsUrlInput').value = savedUrl;
+      const input = document.getElementById('sheetsUrlInput');
+      const savedUrl = (localStorage.getItem('voicenote_sheets_url') || '').trim();
+      // Conserva la URL incluida en el HTML cuando aún no existe una configuración local.
+      if (savedUrl) input.value = savedUrl;
       const savedAuto = localStorage.getItem('voicenote_auto_export');
       if (savedAuto !== null) {
         document.getElementById('autoExportSheets').checked = savedAuto === 'true';
@@ -327,6 +329,9 @@
         return alert("Por favor ingresa una API Key de Gemini.");
       }
 
+      if (sheetsUrl && !/^https:\/\/script\.google\.com\/macros\/s\/[^\s]+\/exec(?:\?.*)?$/i.test(sheetsUrl)) {
+        return alert("La URL de Google Apps Script debe ser una dirección https://script.google.com/macros/s/.../exec");
+      }
       localStorage.setItem('voicenote_sheets_url', sheetsUrl);
       updateKeyStatus();
       toggleConfig();
@@ -369,10 +374,16 @@
     }
 
     // --- Exportación a Google Sheets vía Google Apps Script ---
+    let sheetsExportInProgress = false;
+
     async function exportToGoogleSheets({ markdown, sourceName, model, preset, title }) {
       const webhookUrl = (localStorage.getItem('voicenote_sheets_url') || '').trim();
       if (!webhookUrl) {
         return { ok: false, message: "Google Sheets: sin URL de Apps Script configurada." };
+      }
+
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/[^\s]+\/exec(?:\?.*)?$/i.test(webhookUrl)) {
+        return { ok: false, message: "Google Sheets: la URL configurada no parece ser una Web App /exec válida." };
       }
 
       const payload = {
@@ -384,27 +395,35 @@
         markdown: markdown || ""
       };
 
-      const res = await fetch(webhookUrl, {
+      /*
+       * Apps Script suele redirigir las respuestas de ContentService a
+       * script.googleusercontent.com. La lectura de esa respuesta desde
+       * otro dominio puede ser bloqueada por CORS.
+       *
+       * no-cors permite enviar el POST como text/plain sin preflight.
+       * La respuesta será opaca: el navegador no permite confirmar si
+       * Apps Script escribió efectivamente la fila.
+       */
+      await fetch(webhookUrl, {
         method: 'POST',
+        mode: 'no-cors',
+        redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
       });
 
-      const text = await res.text();
-      let json = null;
-      try {
-        json = JSON.parse(text);
-      } catch (_) {}
-
-      if (!res.ok || (json && json.ok === false)) {
-        throw new Error(json && json.error ? json.error : `Error HTTP ${res.status} al exportar a Sheets.`);
-      }
-
-      return { ok: true, message: "Google Sheets: exportado correctamente." };
+      return {
+        ok: true,
+        message: "Google Sheets: solicitud enviada. Verifica que la nueva fila aparezca en la hoja."
+      };
     }
 
     async function exportCurrentToSheets(showAlertIfMissing = false) {
-      if (!currentMarkdown) return;
+      if (!currentMarkdown) {
+        if (showAlertIfMissing) alert("No hay un análisis disponible para enviar.");
+        return;
+      }
+
       const statusEl = document.getElementById('sheetsExportStatus');
       const webhookUrl = (localStorage.getItem('voicenote_sheets_url') || '').trim();
 
@@ -412,11 +431,17 @@
         statusEl.textContent = "Google Sheets: configura la URL de Apps Script en ⚙️ Configurar API y Sheets.";
         if (showAlertIfMissing) {
           alert("Primero configura la URL de tu Web App de Google Apps Script.");
-          toggleConfig();
+          document.getElementById('configPanel').classList.remove('hidden');
         }
         return;
       }
 
+      if (sheetsExportInProgress) {
+        statusEl.textContent = "Google Sheets: ya hay un envío en curso.";
+        return;
+      }
+
+      sheetsExportInProgress = true;
       statusEl.textContent = "Google Sheets: enviando acta...";
       try {
         const result = await exportToGoogleSheets({
@@ -427,9 +452,12 @@
           title: currentMeta.title
         });
         statusEl.textContent = result.message;
+        if (!result.ok && showAlertIfMissing) alert(result.message);
       } catch (err) {
-        statusEl.textContent = `Google Sheets: error (${err.message})`;
-        if (showAlertIfMissing) alert("Error al exportar a Google Sheets: " + err.message);
+        statusEl.textContent = `Google Sheets: no se pudo enviar (${err.message}).`;
+        if (showAlertIfMissing) alert("Error al enviar a Google Sheets: " + err.message);
+      } finally {
+        sheetsExportInProgress = false;
       }
     }
 
@@ -775,7 +803,7 @@
         resultSection.classList.remove('hidden');
 
         if (document.getElementById('autoExportSheets').checked) {
-          setProgress(95, "Exportando a Google Sheets...", "Enviando acta al Web App de Google Apps Script...");
+          setProgress(95, "Exportando a Google Sheets...", "Enviando solicitud al Web App de Google Apps Script...");
           await exportCurrentToSheets(false);
         }
 
